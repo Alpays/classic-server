@@ -1,0 +1,32 @@
+#pragma once
+
+#include <stdio.h>
+#include <stdint.h>
+
+
+#ifdef _WIN32
+    #include <Windows.h>
+    #include <ws2ptcpip.h>
+
+    typedef SOCKET socket_t;
+#else
+    #include <sys/socket.h>
+    #include <sys/select.h>
+    #include <netinet/in.h>
+    #include <arpa/inet.h>
+    #include <unistd.h>
+    #include <errno.h>
+    #include <signal.h>
+
+    #define INVALID_SOCKET (-1)
+    #define SOCKET_ERROR (-1)
+
+    typedef int socket_t;
+
+#endif
+
+int net_init(void);
+void net_cleanup(void);
+void net_close(socket_t socket);
+int net_lasterror(void);
+void net_error(const char* msg);

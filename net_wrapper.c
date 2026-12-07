@@ -1,0 +1,48 @@
+#include "net_wrapper.h"
+
+int net_init(void)
+{
+    #ifdef _WIN32
+        WSADATA data;
+        return WSAStartup(MAKEWORD(2,2), &data);
+    #else
+        signal(SIGPIPE, SIG_IGN);
+        return 0;
+    #endif
+}
+
+void net_cleanup(void)
+{
+    #ifdef _WIN32
+        WSACleanup();
+    #else
+        return;
+    #endif
+}
+
+void net_close(socket_t socket)
+{
+    #ifdef _WIN32
+        closesocket(socket);
+    #else
+        close(socket);
+    #endif
+}
+
+int net_lasterror(void)
+{
+    #ifdef _WIN32
+        return WSAGetLastError();
+    #else
+        return errno;
+    #endif
+}
+
+void net_error(const char* msg)
+{
+    #ifdef _WIN32
+        printf("Network error: %s error code: %d\n", WSAGetLastError());
+    #else
+        perror(msg);
+    #endif
+}
