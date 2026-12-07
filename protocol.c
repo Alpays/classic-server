@@ -4,15 +4,10 @@ int getPacketSize(int packet)
 {
     switch (packet)
     {
-    case MC_IDENTIFY:
+    case C2S_IDENTIFY:
         return 131;
         break;
-    case MC_LEVELINIT:
-        return 1;
-        break;
-    case MC_DISCONNECT:
-        return 65;
-        break;
+
     default:
         return -1;
         break;
