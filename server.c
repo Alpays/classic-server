@@ -1,9 +1,38 @@
 #include "net_wrapper.h"
 #include "protocol.h"
+#include "server.h"
 
 Client clients[MC_MAXPLAYERS];
 
-int handlePacket(int id, char* packet, size_t size)
+void sendPacket(int id, int packetType)
+{
+    Client* c = &clients[id];
+
+    switch(packetType)
+    {
+        case S2C_IDENTIFY:
+        {
+            uint8_t identify[131];
+            identify[0] = 0x00;
+            identify[1] = 0x07;
+            write_string(identify + 2,  serverName);
+            write_string(identify + 66, serverMotd);
+            identify[130] = 0;        
+            tcp_send(c->socket, identify, sizeof identify);            
+            break;
+        }
+        case S2C_DISCONNECT:
+        {
+            uint8_t disconnect[65];
+            disconnect[0] = 0x0e;
+            write_string(disconnect + 1, "Invalid Minecraft version!\0");
+            break;
+        }
+    }
+
+}
+
+int handlePacket(int id, uint8_t* packet, size_t size)
 {
 /*
     This function is called when packet has been fully sent. Packet sizes are pre-defined in Minecraft Protocol 7
@@ -21,12 +50,35 @@ int handlePacket(int id, char* packet, size_t size)
 */
     Client* c = &clients[id];
 
-    if(packet[0] == C2S_IDENTIFY)
+    switch(packet[0])
     {
+        case C2S_IDENTIFY:
+        {
+            int protocolVersion = *(packet + 1);
+            uint8_t* username = (packet + 2);
+            net_cstring(username, (65 - 2));
+            int usertype = *(packet + 130);
+
+            strncpy((char*)c->username, (char*)username, 16);
+
+            if(protocolVersion != 7)
+            {
+                sendPacket(id, S2C_DISCONNECT);
+                return -1;
+            }
+
+            printf("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
+
+
+            sendPacket(id, S2C_IDENTIFY);            
+            break;
+        }
+        default:
+        {
+            return -1;
+        }
 
     }
-
-
 
     memmove(c->buff, c->buff + size , c->used - size);
     c->used -= size;
@@ -34,7 +86,7 @@ int handlePacket(int id, char* packet, size_t size)
     return 0;
 }
 
-int onPacketReceived(int id, char* packet, size_t size)
+int onPacketReceived(int id, uint8_t* packet, size_t size)
 {
     Client* c = &clients[id];
 
@@ -79,6 +131,7 @@ int main(void)
     if(net_init() != 0)
     {
         net_error("Startup failed.");
+        net_cleanup();
         return -1;
     }
 
@@ -95,14 +148,16 @@ int main(void)
     }
 
     struct sockaddr_in me;
+    memset(&me, 0, sizeof me);
     me.sin_family = AF_INET;
     me.sin_addr.s_addr = htonl(INADDR_ANY);
-    me.sin_port = htons(25565);
+    me.sin_port = htons(port);
     
     if(bind(listenSc, (struct sockaddr*)&me, sizeof me) == SOCKET_ERROR)
     {
         net_error("bind");
         net_close(listenSc);
+        net_cleanup();
         return -1;
     }
 
@@ -110,6 +165,7 @@ int main(void)
     {
         net_error("listen");
         net_close(listenSc);
+        net_cleanup();
         return -1;
     }    
 
@@ -134,16 +190,17 @@ int main(void)
         if(select(maxfd + 1, &readSet, NULL, NULL, NULL) == SOCKET_ERROR)
         {
             net_error("select");
+            net_cleanup();
             return -1;
         }
 
         if(FD_ISSET(listenSc, &readSet))
         {
             struct sockaddr_in incomingData;
+            memset(&incomingData, 0, sizeof incomingData);
             unsigned int dataLen = sizeof incomingData;
 
             socket_t s = accept(listenSc, (struct sockaddr*)&incomingData, &dataLen);
-
             if(s != INVALID_SOCKET)
             {
                 int id = -1;
@@ -178,7 +235,7 @@ int main(void)
 
             /* TO:DO send and receive data here. */
             uint8_t data[1024 + 131];
-            int n = recv(clients[i].socket, (char*)&data, sizeof data, 0);
+            int n = recv(clients[i].socket, (uint8_t*)&data, sizeof data, 0);
 
             if(n == 0) // Socket closed.
             {
@@ -192,7 +249,7 @@ int main(void)
                 continue;
             }
 
-            if(onPacketReceived(i, (char*)data, n) != 0) {
+            if(onPacketReceived(i, (uint8_t*)data, n) != 0) {
                 drop_client(i);
             }
         }

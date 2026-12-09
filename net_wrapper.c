@@ -46,3 +46,13 @@ void net_error(const char* msg)
         perror(msg);
     #endif
 }
+
+void net_cstring(uint8_t* start, size_t len)
+{
+    for(int i = len; i > 0; --i)
+    {
+        if(start[i] == '\40')
+            start[i] = '\0';
+        else break;
+    }
+}
