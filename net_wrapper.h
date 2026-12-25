@@ -1,3 +1,11 @@
+/*
+
+File: net_wrapper.h
+
+Description: Linux and Windows compability.
+
+*/
+
 #pragma once
 
 #include <stdio.h>

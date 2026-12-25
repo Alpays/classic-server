@@ -1,3 +1,11 @@
+/*
+
+File: net_wrapper.c
+
+Description: Linux and Windows compability. (Also uses older Windows functions for XP/7 support however not tested yet.)
+
+*/
+
 #include "net_wrapper.h"
 
 int net_init(void)

@@ -1,8 +1,16 @@
+/*
+
+File: server.c
+
+Description: Methods for TCP Server and some other server stuff such as world/properties files.
+
+*/
+
+
 #include "net_wrapper.h"
 #include "protocol.h"
 #include "server.h"
-
-Client clients[MC_MAXPLAYERS];
+#include "console.h"
 
 void sendPacket(int id, int packetType)
 {
@@ -15,8 +23,8 @@ void sendPacket(int id, int packetType)
             uint8_t identify[131];
             identify[0] = 0x00;
             identify[1] = 0x07;
-            write_string(identify + 2,  serverName);
-            write_string(identify + 66, serverMotd);
+            write_string(identify + 2,  server.name);
+            write_string(identify + 66, server.motd);
             identify[130] = 0;        
             tcp_send(c->socket, identify, sizeof identify);            
             break;
@@ -25,7 +33,8 @@ void sendPacket(int id, int packetType)
         {
             uint8_t disconnect[65];
             disconnect[0] = 0x0e;
-            write_string(disconnect + 1, "Invalid Minecraft version!\0");
+            write_string(disconnect + 1, "Invalid Minecraft Version!\0");
+            tcp_send(c->socket, disconnect, sizeof disconnect);
             break;
         }
     }
@@ -70,7 +79,9 @@ int handlePacket(int id, uint8_t* packet, size_t size)
             printf("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
 
 
-            sendPacket(id, S2C_IDENTIFY);            
+            sendPacket(id, S2C_IDENTIFY);
+            if(protocolVersion != 7)
+                sendPacket(id, S2C_DISCONNECT);   
             break;
         }
         default:
@@ -126,134 +137,151 @@ void drop_client(int i)
     clients[i].socket = INVALID_SOCKET;    
 }
 
-int main(void)
+
+void readServerConfig(Server* s)
 {
-    if(net_init() != 0)
+    // Set server values to defaults beforehand in case server.properties can not be read.
+    // If valid information can be read from server.properties it gets replaced in this function.
+    strcpy(s->name, def_serverName);
+    strcpy(s->motd, def_serverMotd);
+    s->port = def_port;       
+
+    infMessage("Reading config from server.properties...");
+
+    FILE* f;
+    f = fopen("server.properties", "r");
+
+    if(f == NULL)
     {
-        net_error("Startup failed.");
-        net_cleanup();
-        return -1;
+        // If server.properties does not exist.
+        infMessage("server.properties does not exist, creating one.");
+        f = fopen("server.properties", "ar");
+        fprintf(f, "#Minecraft server properties");
+        fprintf(f, "#TO:DO Add Time Here");
+        fprintf(f, "name = %s\n", def_serverName);
+        fprintf(f, "motd = %s\n", def_serverMotd);
+        fprintf(f, "port = %d\n", def_port);     
     }
-
-    for(int i = 0; i < MC_MAXPLAYERS; ++i)
-        memset(&clients[i], INVALID_SOCKET, sizeof(clients[i]));
-
-    socket_t listenSc = socket(AF_INET, SOCK_STREAM, 0);
-
-    if(listenSc == INVALID_SOCKET)
+    else
     {
-        net_error("socket");
-        net_cleanup();
-        return -1;
-    }
-
-    struct sockaddr_in me;
-    memset(&me, 0, sizeof me);
-    me.sin_family = AF_INET;
-    me.sin_addr.s_addr = htonl(INADDR_ANY);
-    me.sin_port = htons(port);
-    
-    if(bind(listenSc, (struct sockaddr*)&me, sizeof me) == SOCKET_ERROR)
-    {
-        net_error("bind");
-        net_close(listenSc);
-        net_cleanup();
-        return -1;
-    }
-
-    if(listen(listenSc, SOMAXCONN) == SOCKET_ERROR)
-    {
-        net_error("listen");
-        net_close(listenSc);
-        net_cleanup();
-        return -1;
-    }    
-
-    printf("Minecraft c0.30 server has been initialized in %d/tcp port.\n", ntohs(me.sin_port));
-
-    while(1)
-    {
-        fd_set readSet;
-        FD_ZERO(&readSet);
-        FD_SET(listenSc, &readSet);
-        int maxfd = listenSc;
-
-        for(int i = 0; i < MC_MAXPLAYERS; ++i)
+        // Maximum a line in server.properties can be is 71 characters, server name/motd limit is 64 which has 7 character header
+        char buff[7 + 64]; 
+        for(int line = 1; line <= 3; ++line)
         {
-            if(clients[i].socket == INVALID_SOCKET) continue;
-
-            FD_SET(clients[i].socket, &readSet);
-            if(clients[i].socket > maxfd)
-                maxfd = clients[i].socket;
-        }
-
-        if(select(maxfd + 1, &readSet, NULL, NULL, NULL) == SOCKET_ERROR)
-        {
-            net_error("select");
-            net_cleanup();
-            return -1;
-        }
-
-        if(FD_ISSET(listenSc, &readSet))
-        {
-            struct sockaddr_in incomingData;
-            memset(&incomingData, 0, sizeof incomingData);
-            unsigned int dataLen = sizeof incomingData;
-
-            socket_t s = accept(listenSc, (struct sockaddr*)&incomingData, &dataLen);
-            if(s != INVALID_SOCKET)
+            char* result = fgets(buff, sizeof(buff), f);
+            if(result != NULL)
             {
-                int id = -1;
-
-                for(int i = 0; i < MC_MAXPLAYERS; ++i)
+                switch(line) // Which line we are reading on server.properties right now.
                 {
-                    if(clients[i].socket == INVALID_SOCKET)
+                    case 1: // read server name
                     {
-                        id = i;
+                        if(strncmp(result, "name = ", 7) == 0)
+                        {
+                            size_t nameLength = strlen(result) - 7; // Length of server name minus header and \n at the end.
+                            if(nameLength > 64) nameLength = 64;
+                            if(nameLength < 3)
+                            {
+                                warnMessage("Failed to read server name from server.properties (Name too short) using default.");
+                                continue;
+                            } 
+                            memset(s->name, '\0', sizeof s->name);
+                            strncpy(s->name, result + 7, nameLength - 1);
+                            infMessage("Server name successfully read from config = %s", s->name);
+                        }
+                        else warnMessage("Failed to read server name from server.properties (Bad config) using default.");
+                        break;
+                    }
+                    case 2: // read server motd
+                    {
+                        if(strncmp(result, "motd = ", 7) == 0)
+                        {
+                            size_t motdLength = strlen(result) - 7; // Length of server motd minus header and \n at the end.
+                            if(motdLength > 64) motdLength = 64;
+                            if(motdLength < 3)
+                            {
+                                warnMessage("Failed to read server motd from server.properties (Name too short) using default.");
+                                continue;
+                            }
+                            memset(s->motd, '\0', sizeof s->motd);
+                            strncpy(s->motd, result + 7, motdLength - 1);
+
+                            infMessage("Server motd successfully read from config = %s", s->motd);
+                        }
+                        else warnMessage("Failed to read server motd from server.properties (Bad config) using default.");
+                        break;
+                    } 
+                    case 3: // TO:DO read server port
+                    {
+                        if(strncmp(result, "port = ", 7) == 0)
+                        {
+                            size_t portLength = strlen(result) - 7; // Length of server port minus header and \n in the end.
+                            if(portLength > 5) portLength = 5;
+                            // Read port from file.
+                            char port_value[6];    
+                            
+                            strncpy(port_value, result + 7, portLength);
+
+                            // Check if port is valid.
+                            uint8_t isValidPort = 1;
+                            for(int i = 0; i < 5; ++i)
+                            {
+                                if(!isdigit(port_value[i]))
+                                {
+                                    isValidPort = 0;
+                                    break;
+                                }
+                            }
+
+                            int port = atoi(port_value);
+
+                            if(port < 0 || port > 65535)
+                            {
+                                isValidPort = 0;
+                            }
+
+                            // Use the port from config if it's valid.
+
+                            if(isValidPort)
+                            {
+                                s->port = port;
+                                infMessage("Server port successfully read from config = %d", s->port);
+                            }
+                            else
+                            {
+                                warnMessage("Failed to read server port from server.properties (Invalid port value) using default.");
+                            }
+                        
+                        }
+                        else warnMessage("Failed to read server port from server.properties (Bad config) using default.");
                         break;
                     }
                 }
-
-                if(id == -1) // Server is full.
-                {
-                    // TO:DO Send server is full info.
-                    net_close(s);
-                }
-                else 
-                {
-                    clients[id].socket = s;
-                    clients[id].netInfo = incomingData; 
-                    clients[id].used = 0;
-                }
             }
+
         }
 
-        for(int i = 0; i < MC_MAXPLAYERS; ++i)
-        {
-            if(clients[i].socket == INVALID_SOCKET || !FD_ISSET(clients[i].socket, &readSet))
-                continue;
-
-            /* TO:DO send and receive data here. */
-            uint8_t data[1024 + 131];
-            int n = recv(clients[i].socket, (uint8_t*)&data, sizeof data, 0);
-
-            if(n == 0) // Socket closed.
-            {
-                drop_client(i);
-                continue;
-            }
-
-            if(n == SOCKET_ERROR)
-            {
-                drop_client(i);
-                continue;
-            }
-
-            if(onPacketReceived(i, (uint8_t*)data, n) != 0) {
-                drop_client(i);
-            }
-        }
     }
+    fclose(f);
+};
 
+void write_string(uint8_t* packet, const char* string)
+{
+    for(int i = 0; i < strlen(string); ++i)
+    {
+        packet[i] = string[i];
+    }
+}
+
+
+int tcp_send(socket_t socket, uint8_t* packet, size_t size)
+{
+    int sent = 0;
+
+    while(sent < size)
+    {
+        int n = send(socket, packet + sent, size - sent,0);
+        if(n < 1) return n;
+        sent+=n;
+    }
     return 0;
 }

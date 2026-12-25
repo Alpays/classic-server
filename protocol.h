@@ -1,8 +1,17 @@
+/*
+
+File: protocol.h
+
+Description: Some constants about Protocol 7 (c0.30)
+
+*/
+
+
 #pragma once
 
 #include "net_wrapper.h"
 
-#define C2S_IDENTIFY   0x00 // Shared
+#define C2S_IDENTIFY   0x00 // Shared, server side sends server name and motd instead of player name and hash
 #define C2S_SET_BLOCK  0x05
 #define C2S_POSITION   0x08
 #define C2S_MESSAGE    0x0d
@@ -17,8 +26,6 @@
 int getPacketSize(int packet);
 int isValidPacket(int packet);
 
-void write_string(uint8_t* packet, const char* string);
-int tcp_send(socket_t socket, uint8_t* packet, size_t size);
 
 typedef struct 
 {
@@ -29,3 +36,4 @@ typedef struct
     uint8_t username[16];
 } Client;
 
+extern Client clients[MC_MAXPLAYERS];
