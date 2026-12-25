@@ -12,7 +12,7 @@ Description: Methods for TCP Server and some other server stuff such as world/pr
 #include "server.h"
 #include "console.h"
 
-void sendPacket(int id, int packetType)
+void sendPacket(int id, int packetType, ...)
 {
     Client* c = &clients[id];
 
@@ -31,10 +31,14 @@ void sendPacket(int id, int packetType)
         }
         case S2C_DISCONNECT:
         {
+            va_list args;
+            va_start(args, packetType);
             uint8_t disconnect[65];
             disconnect[0] = 0x0e;
-            write_string(disconnect + 1, "Invalid Minecraft Version!\0");
+            const char* str = va_arg(args, const char*);
+            write_string(disconnect + 1, str);
             tcp_send(c->socket, disconnect, sizeof disconnect);
+            va_end(args);
             break;
         }
     }
@@ -70,18 +74,15 @@ int handlePacket(int id, uint8_t* packet, size_t size)
 
             strncpy((char*)c->username, (char*)username, 16);
 
-            if(protocolVersion != 7)
-            {
-                sendPacket(id, S2C_DISCONNECT);
-                return -1;
-            }
-
             printf("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
 
 
             sendPacket(id, S2C_IDENTIFY);
             if(protocolVersion != 7)
-                sendPacket(id, S2C_DISCONNECT);   
+            {
+                sendPacket(id, S2C_DISCONNECT, "Invalid version!");  
+                return -1; 
+            }
             break;
         }
         default:
@@ -118,7 +119,10 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
 
             if(c->used>=len) // If packet fully received.
             {
-                handlePacket(id,  c->buff, len);
+                if(handlePacket(id, c->buff, len) == -1)
+                {
+                    drop_client(id);
+                }
             }
             else // Wait until packet is fully received.
             {
@@ -132,9 +136,10 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
 
 void drop_client(int i)
 {
+    infMessage("%s (%d) has been dropped.", clients[i].username, i);
     net_close(clients[i].socket);
     clients[i].used = 0;
-    clients[i].socket = INVALID_SOCKET;    
+    clients[i].socket = INVALID_SOCKET;
 }
 
 

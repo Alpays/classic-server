@@ -28,7 +28,7 @@ extern Server server;
 
 /* Packet Handling */
 
-void sendPacket(int id, int packetType);
+void sendPacket(int id, int packetType, ...);
 int handlePacket(int id, uint8_t* packet, size_t size);
 int onPacketReceived(int id, uint8_t* packet, size_t size);
 int tcp_send(socket_t socket, uint8_t* packet, size_t size);
@@ -36,6 +36,7 @@ int tcp_send(socket_t socket, uint8_t* packet, size_t size);
 /* Other server stuff */
 void drop_client(int i);
 void readServerConfig(Server* s);
+
 
 /* Utility */
 void write_string(uint8_t* packet, const char* string);
