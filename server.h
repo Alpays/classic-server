@@ -15,6 +15,7 @@ Description: Methods for TCP Server and some other server stuff such as world/pr
 
 #include <ctype.h>
 #include <stdlib.h>
+#include <time.h>
 
 typedef struct 
 {

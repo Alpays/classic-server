@@ -12,10 +12,14 @@ Description: Linux and Windows compability.
 #include <stdint.h>
 #include <string.h>
 
+#include "console.h"
+
+
 
 #ifdef _WIN32
+    #include <winsock2.h>
     #include <Windows.h>
-    #include <ws2ptcpip.h>
+    #include <ws2tcpip.h>
 
     typedef SOCKET socket_t;
 #else

@@ -24,6 +24,7 @@ void close_signal(int sig)
 
 int main(void)
 {
+    
 #ifdef _WIN32
     signal(SIGINT, close_signal);
     signal(SIGTERM, close_signal);
@@ -37,7 +38,6 @@ int main(void)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 #endif
-    
     
     readServerConfig(&server);
 

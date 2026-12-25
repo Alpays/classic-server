@@ -119,10 +119,7 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
 
             if(c->used>=len) // If packet fully received.
             {
-                if(handlePacket(id, c->buff, len) == -1)
-                {
-                    drop_client(id);
-                }
+                return handlePacket(id, c->buff, len) == -1;
             }
             else // Wait until packet is fully received.
             {
@@ -161,8 +158,12 @@ void readServerConfig(Server* s)
         // If server.properties does not exist.
         infMessage("server.properties does not exist, creating one.");
         f = fopen("server.properties", "ar");
-        fprintf(f, "#Minecraft server properties");
-        fprintf(f, "#TO:DO Add Time Here");
+        fprintf(f, "#Minecraft server properties\n");
+
+        // TO:DO Add date of current day.
+        time_t now = time(NULL);
+        fprintf(f, "#%d\n", now);
+
         fprintf(f, "name = %s\n", def_serverName);
         fprintf(f, "motd = %s\n", def_serverMotd);
         fprintf(f, "port = %d\n", def_port);     
@@ -171,14 +172,14 @@ void readServerConfig(Server* s)
     {
         // Maximum a line in server.properties can be is 71 characters, server name/motd limit is 64 which has 7 character header
         char buff[7 + 64]; 
-        for(int line = 1; line <= 3; ++line)
+        for(int line = 1; line <= 5; ++line)
         {
             char* result = fgets(buff, sizeof(buff), f);
             if(result != NULL)
             {
                 switch(line) // Which line we are reading on server.properties right now.
                 {
-                    case 1: // read server name
+                    case 3: // read server name
                     {
                         if(strncmp(result, "name = ", 7) == 0)
                         {
@@ -196,7 +197,7 @@ void readServerConfig(Server* s)
                         else warnMessage("Failed to read server name from server.properties (Bad config) using default.");
                         break;
                     }
-                    case 2: // read server motd
+                    case 4: // read server motd
                     {
                         if(strncmp(result, "motd = ", 7) == 0)
                         {
@@ -215,7 +216,7 @@ void readServerConfig(Server* s)
                         else warnMessage("Failed to read server motd from server.properties (Bad config) using default.");
                         break;
                     } 
-                    case 3: // TO:DO read server port
+                    case 5: // TO:DO read server port
                     {
                         if(strncmp(result, "port = ", 7) == 0)
                         {
@@ -228,7 +229,7 @@ void readServerConfig(Server* s)
 
                             // Check if port is valid.
                             uint8_t isValidPort = 1;
-                            for(int i = 0; i < 5; ++i)
+                            for(int i = 0; i < portLength - 1; ++i)
                             {
                                 if(!isdigit(port_value[i]))
                                 {

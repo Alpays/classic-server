@@ -21,7 +21,7 @@ Description: Some constants about Protocol 7 (c0.30)
 #define S2C_DISCONNECT 0x0e
 
 #define MC_MAXPLAYERS 16
-#define MC_MAXPACKET 1024 + 131
+#define MC_MAXPACKET (1024 + 131)
 
 int getPacketSize(int packet);
 int isValidPacket(int packet);

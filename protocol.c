@@ -25,6 +25,6 @@ int getPacketSize(int packet)
 
 int isValidPacket(int packet)
 {
-    if(getPacketSize(packet != -1)) return 1;
+    if(getPacketSize(packet) != -1) return 1;
     return 0;
 }

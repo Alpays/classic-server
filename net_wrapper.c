@@ -49,7 +49,7 @@ int net_lasterror(void)
 void net_error(const char* msg)
 {
     #ifdef _WIN32
-        printf("Network error: %s error code: %d\n", WSAGetLastError());
+        errMessage("Network error: %s error code: %d\n", msg, WSAGetLastError());
     #else
         perror(msg);
     #endif
