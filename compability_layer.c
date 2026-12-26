@@ -6,7 +6,7 @@ Description: Linux and Windows compability. (Also uses older Windows functions f
 
 */
 
-#include "net_wrapper.h"
+#include "compability_layer.h"
 
 int net_init(void)
 {
@@ -49,9 +49,9 @@ int net_lasterror(void)
 void net_error(const char* msg)
 {
     #ifdef _WIN32
-        errMessage("Network error: %s error code: %d\n", msg, WSAGetLastError());
+        errMessage("Network error: %s error code: %d", msg, WSAGetLastError());
     #else
-        perror(msg);
+        errMessage("Network error: %s error code: %d", msg, errno);
     #endif
 }
 
@@ -63,4 +63,21 @@ void net_cstring(uint8_t* start, size_t len)
             start[i] = '\0';
         else break;
     }
+}
+
+void setsignalhandler(void(*func)(int signal))
+{
+#ifdef _WIN32
+    signal(SIGINT, func);
+    signal(SIGTERM, func);
+#else
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+
+    sa.sa_handler = func;
+    sigemptyset(&sa.sa_mask);
+
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+#endif    
 }

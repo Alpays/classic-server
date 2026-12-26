@@ -6,7 +6,7 @@ Description: Server software initializes here.
 
 */
 
-#include "net_wrapper.h"
+#include "compability_layer.h"
 #include "protocol.h"
 #include "server.h"
 #include "console.h"
@@ -14,7 +14,7 @@ Description: Server software initializes here.
 Client clients[MC_MAXPLAYERS] = {0};
 Server server = {0};
 
-int running = 1;
+volatile sig_atomic_t running = 1;
 
 void close_signal(int sig)
 {
@@ -23,22 +23,9 @@ void close_signal(int sig)
 }
 
 int main(void)
-{
-    
-#ifdef _WIN32
-    signal(SIGINT, close_signal);
-    signal(SIGTERM, close_signal);
-#else
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
+{    
+    setsignalhandler(&close_signal);
 
-    sa.sa_handler = close_signal;
-    sigemptyset(&sa.sa_mask);
-
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
-#endif
-    
     readServerConfig(&server);
 
     if(net_init() != 0)
@@ -47,9 +34,8 @@ int main(void)
         net_cleanup();
         return -1;
     }
-
-    for(int i = 0; i < MC_MAXPLAYERS; ++i)
-        memset(&clients[i], INVALID_SOCKET, sizeof(clients[i]));
+    
+    memset(clients, INVALID_SOCKET, sizeof clients);
 
     socket_t listenSc = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -137,6 +123,7 @@ int main(void)
                     clients[id].socket = s;
                     clients[id].netInfo = incomingData; 
                     clients[id].used = 0;
+                    clients[id].state = STATUS_CONNECTING;
                 }
             }
         }

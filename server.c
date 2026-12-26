@@ -7,7 +7,7 @@ Description: Methods for TCP Server and some other server stuff such as world/pr
 */
 
 
-#include "net_wrapper.h"
+#include "compability_layer.h"
 #include "protocol.h"
 #include "server.h"
 #include "console.h"
@@ -63,6 +63,8 @@ int handlePacket(int id, uint8_t* packet, size_t size)
 */
     Client* c = &clients[id];
 
+    int r = 0; // Return value
+
     switch(packet[0])
     {
         case C2S_IDENTIFY:
@@ -73,6 +75,28 @@ int handlePacket(int id, uint8_t* packet, size_t size)
             int usertype = *(packet + 130);
 
             strncpy((char*)c->username, (char*)username, 16);
+            c->username[16] = '\0';
+
+            
+            for(int i = 0; i < MC_MAXPLAYERS; ++i)
+            {
+                if(i != id && clients[i].socket != INVALID_SOCKET)
+                {
+                    char client_username[17]; 
+                    strcpy(client_username, (char*)c->username);
+                    strlwr(client_username);
+                    char target_username[17];
+                    strcpy(target_username, (char*)clients[i].username);
+                    strlwr(target_username);
+                    if(strcmp(client_username, target_username) == 0)
+                    {
+                        //infMessage("Kicking user with name: %s ip: %s reason: username already in use!", clients[id].username, clients[id].netInfo.sin_addr.s_addr);
+                        sendPacket(id, S2C_DISCONNECT, "Username in use!");
+                        r = -1;
+                    }
+                }
+            }   
+            
 
             printf("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
 
@@ -81,7 +105,7 @@ int handlePacket(int id, uint8_t* packet, size_t size)
             if(protocolVersion != 7)
             {
                 sendPacket(id, S2C_DISCONNECT, "Invalid version!");  
-                return -1; 
+                r = -1;
             }
             break;
         }
@@ -95,7 +119,7 @@ int handlePacket(int id, uint8_t* packet, size_t size)
     memmove(c->buff, c->buff + size , c->used - size);
     c->used -= size;
 
-    return 0;
+    return r;
 }
 
 int onPacketReceived(int id, uint8_t* packet, size_t size)
@@ -111,6 +135,8 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
     memcpy(c->buff + c->used, packet, size);
     c->used+= size;
 
+    int r = 0;
+
     while(c->used >= 1)
     {
         if(isValidPacket(c->buff[0]))
@@ -119,7 +145,7 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
 
             if(c->used>=len) // If packet fully received.
             {
-                return handlePacket(id, c->buff, len) == -1;
+                r = handlePacket(id, c->buff, len);
             }
             else // Wait until packet is fully received.
             {
@@ -128,7 +154,7 @@ int onPacketReceived(int id, uint8_t* packet, size_t size)
         }
         else return -1;
     }
-    return 0;
+    return r;
 }   
 
 void drop_client(int i)
@@ -162,7 +188,8 @@ void readServerConfig(Server* s)
 
         // TO:DO Add date of current day.
         time_t now = time(NULL);
-        fprintf(f, "#%d\n", now);
+        char* local_date = ctime(&now);
+        fprintf(f, "#%s", local_date);
 
         fprintf(f, "name = %s\n", def_serverName);
         fprintf(f, "motd = %s\n", def_serverMotd);
@@ -290,4 +317,13 @@ int tcp_send(socket_t socket, uint8_t* packet, size_t size)
         sent+=n;
     }
     return 0;
+}
+
+char* strlwr(char* s)
+{
+    if (!s) return 0;
+    for (unsigned char *p = (unsigned char *)s; *p; p++) {
+        *p = (unsigned char)tolower(*p);
+    }
+    return s;
 }

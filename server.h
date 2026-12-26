@@ -16,6 +16,7 @@ Description: Methods for TCP Server and some other server stuff such as world/pr
 #include <ctype.h>
 #include <stdlib.h>
 #include <time.h>
+#include <string.h>
 
 typedef struct 
 {
@@ -41,3 +42,7 @@ void readServerConfig(Server* s);
 
 /* Utility */
 void write_string(uint8_t* packet, const char* string);
+
+#ifdef __linux__
+char* strlwr(char *s);
+#endif 

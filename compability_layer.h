@@ -44,3 +44,4 @@ void net_close(socket_t socket);
 int net_lasterror(void);
 void net_error(const char* msg);
 void net_cstring(uint8_t* start, size_t len);
+void setsignalhandler(void(*func)(int signal));

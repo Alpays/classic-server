@@ -9,7 +9,7 @@ Description: Some constants about Protocol 7 (c0.30)
 
 #pragma once
 
-#include "net_wrapper.h"
+#include "compability_layer.h"
 
 #define C2S_IDENTIFY   0x00 // Shared, server side sends server name and motd instead of player name and hash
 #define C2S_SET_BLOCK  0x05
@@ -26,6 +26,11 @@ Description: Some constants about Protocol 7 (c0.30)
 int getPacketSize(int packet);
 int isValidPacket(int packet);
 
+typedef enum 
+{
+    STATUS_CONNECTING = 0x00,
+    STATUS_SPAWNED 
+} PlayerState;
 
 typedef struct 
 {
@@ -33,7 +38,8 @@ typedef struct
     uint8_t buff[MC_MAXPACKET];
     int used;
     struct sockaddr_in netInfo;
-    uint8_t username[16];
+    uint8_t username[17];
+    PlayerState state;
 } Client;
 
 extern Client clients[MC_MAXPLAYERS];
