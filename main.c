@@ -17,15 +17,16 @@ Server server = {0};
 volatile sig_atomic_t running = 1;
 
 void close_signal(int sig)
-{
-    infMessage("Shutting down server...");
+{    
     running = 0;
 }
 
 int main(void)
-{    
+{
+    // Add a handler for CTRL+C signal for closing server...
     setsignalhandler(&close_signal);
 
+    // Read server properties, it will use default values if config is invalid.
     readServerConfig(&server);
 
     if(net_init() != 0)
@@ -86,7 +87,8 @@ int main(void)
                 maxfd = clients[i].socket;
         }
 
-        if(select(maxfd + 1, &readSet, NULL, NULL, NULL) == SOCKET_ERROR)
+        struct timeval timeoutMs = { 0, 10000 };
+        if(select(maxfd + 1, &readSet, NULL, NULL, &timeoutMs) == SOCKET_ERROR)
         {
             net_error("select");
             net_cleanup();
@@ -115,7 +117,10 @@ int main(void)
 
                 if(id == -1) // Server is full.
                 {
-                    // TO:DO Send server is full info.
+                    uint8_t disconnect[65];
+                    disconnect[0] = 0x0e;
+                    write_string(disconnect + 1, "Server is full!");
+                    tcp_send(s, disconnect, sizeof disconnect);
                     net_close(s);
                 }
                 else 
@@ -124,6 +129,7 @@ int main(void)
                     clients[id].netInfo = incomingData; 
                     clients[id].used = 0;
                     clients[id].state = STATUS_CONNECTING;
+                    ++server.playerCount;
                 }
             }
         }
@@ -140,20 +146,37 @@ int main(void)
             if(n == 0) // Socket closed.
             {
                 drop_client(i);
+                --server.playerCount;
                 continue;
             }
 
             if(n == SOCKET_ERROR)
             {
                 drop_client(i);
+                --server.playerCount;
                 continue;
             }
 
             if(onPacketReceived(i, (uint8_t*)data, n) != 0) {
                 drop_client(i);
+                --server.playerCount;
             }
         }
     }
+
+    /* Server Closed */
+
+    infMessage("Shutting down server...");
+
+    for (int i = 0; i < MC_MAXPLAYERS; ++i) {
+        if (clients[i].socket != INVALID_SOCKET) {
+            sendPacket(i, S2C_DISCONNECT, "Server closed!");
+            net_close(clients[i].socket);
+        }
+    }
+
+    net_close(listenSc);
+    net_cleanup();    
 
     return 0;
 }

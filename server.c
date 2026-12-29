@@ -6,7 +6,6 @@ Description: Methods for TCP Server and some other server stuff such as world/pr
 
 */
 
-
 #include "compability_layer.h"
 #include "protocol.h"
 #include "server.h"
@@ -39,6 +38,13 @@ void sendPacket(int id, int packetType, ...)
             write_string(disconnect + 1, str);
             tcp_send(c->socket, disconnect, sizeof disconnect);
             va_end(args);
+
+            drop_client(id);
+            break;
+        }
+        case S2C_LEVEL_INIT:
+        {
+            tcp_send(c->socket, (uint8_t*)0x02, 1);
             break;
         }
     }
@@ -64,56 +70,61 @@ int handlePacket(int id, uint8_t* packet, size_t size)
     Client* c = &clients[id];
 
     int r = 0; // Return value
-
-    switch(packet[0])
+    if(c->state == STATUS_CONNECTING)
     {
-        case C2S_IDENTIFY:
+        switch(packet[0])
         {
-            int protocolVersion = *(packet + 1);
-            uint8_t* username = (packet + 2);
-            net_cstring(username, (65 - 2));
-            int usertype = *(packet + 130);
-
-            strncpy((char*)c->username, (char*)username, 16);
-            c->username[16] = '\0';
-
-            
-            for(int i = 0; i < MC_MAXPLAYERS; ++i)
+            case C2S_IDENTIFY:
             {
-                if(i != id && clients[i].socket != INVALID_SOCKET)
+                int protocolVersion = *(packet + 1);
+                uint8_t* username = (packet + 2);
+                net_cstring(username, (65 - 2));
+                int usertype = *(packet + 130);
+
+                strncpy((char*)c->username, (char*)username, 16);
+                c->username[16] = '\0';
+    
+                for(int i = 0; i < MC_MAXPLAYERS; ++i)
                 {
-                    char client_username[17]; 
-                    strcpy(client_username, (char*)c->username);
-                    strlwr(client_username);
-                    char target_username[17];
-                    strcpy(target_username, (char*)clients[i].username);
-                    strlwr(target_username);
-                    if(strcmp(client_username, target_username) == 0)
+                    if(i != id && clients[i].socket != INVALID_SOCKET)
                     {
-                        //infMessage("Kicking user with name: %s ip: %s reason: username already in use!", clients[id].username, clients[id].netInfo.sin_addr.s_addr);
-                        sendPacket(id, S2C_DISCONNECT, "Username in use!");
-                        r = -1;
+                        char client_username[17]; 
+                        strcpy(client_username, (char*)c->username);
+                        strlwr(client_username);
+                        char target_username[17];
+                        strcpy(target_username, (char*)clients[i].username);
+                        strlwr(target_username);
+                        if(strcmp(client_username, target_username) == 0)
+                        {
+                            //infMessage("Kicking user with name: %s ip: %s reason: username already in use!", clients[id].username, clients[id].netInfo.sin_addr.s_addr);
+                            sendPacket(id, S2C_DISCONNECT, "Username in use!");
+                            r = -1;
+                        }
                     }
+                }   
+                
+
+                infMessage("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
+
+                sendPacket(id, S2C_IDENTIFY);
+                c->state = STATUS_CONNCONFIRMED;
+                if(protocolVersion != 7)
+                {
+                    sendPacket(id, S2C_DISCONNECT, "Invalid version!");  
+                    r = -1;
                 }
-            }   
-            
-
-            printf("A player has connected to the server, username: %s, usertype: %d protocol version: %d\n", c->username, usertype, protocolVersion);
-
-
-            sendPacket(id, S2C_IDENTIFY);
-            if(protocolVersion != 7)
+                break;
+            }
+            default:
             {
-                sendPacket(id, S2C_DISCONNECT, "Invalid version!");  
                 r = -1;
             }
-            break;
         }
-        default:
-        {
-            return -1;
-        }
-
+    }
+    else if(c->state == STATUS_CONNCONFIRMED) // In this state, player established connnection and now we have to send them world data.
+    // Player will not send any packet to server inn this state.
+    {
+        sendPacket(id, S2C_LEVEL_INIT);
     }
 
     memmove(c->buff, c->buff + size , c->used - size);
@@ -186,7 +197,6 @@ void readServerConfig(Server* s)
         f = fopen("server.properties", "ar");
         fprintf(f, "#Minecraft server properties\n");
 
-        // TO:DO Add date of current day.
         time_t now = time(NULL);
         char* local_date = ctime(&now);
         fprintf(f, "#%s", local_date);

@@ -1,6 +1,6 @@
 *.out
 *.exe
-classic-server
+classic_server
 *.dat
 .vscode/
 server.properties
